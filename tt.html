@@ -1,0 +1,436 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Stepwise Timetable Generator</title>
+<style>
+  :root{--accent:#2f8fda;--muted:#666;--bg:#f5f7fa}
+  body{font-family:Inter,system-ui,Segoe UI,Roboto,Arial; margin:18px; background:var(--bg)}
+  .card{background:#fff;border-radius:8px;padding:16px;box-shadow:0 6px 18px rgba(20,20,30,0.06);max-width:1100px;margin:8px auto}
+  h1{margin:0 0 8px;font-size:20px}
+  p.lead{color:var(--muted);margin:4px 0 14px}
+  .wizard-step{display:none}
+  .wizard-step.active{display:block}
+  .controls{display:flex;gap:8px;margin-top:12px}
+  button{background:var(--accent);color:#fff;border:none;padding:8px 12px;border-radius:6px;cursor:pointer}
+  button.ghost{background:#fff;color:var(--accent);border:1px solid rgba(47,143,218,0.15)}
+  button.danger{background:#e45454}
+  label{display:block;margin:8px 0 4px;font-size:13px;color:var(--muted)}
+  input[type=text], input[type=number], textarea, select{
+    width:100%;padding:8px;border:1px solid #e3e6ea;border-radius:6px;font-size:14px;
+  }
+  .row{display:flex;gap:10px}
+  .col{flex:1}
+  .small{width:120px}
+  table{width:100%;border-collapse:collapse;margin-top:12px}
+  th,td{border:1px solid #e6e9ef;padding:8px;text-align:center;font-size:13px}
+  th{background:#f1f5fb;color:#222}
+  .break{background:#fce8e8;font-weight:600}
+  .subject-name{font-weight:700}
+  .faculty{font-size:12px;color:var(--muted)}
+  .badge{display:inline-block;padding:4px 8px;border-radius:999px;background:#eef6ff;color:var(--accent);font-weight:600}
+  .subject-list{max-height:200px;overflow:auto;border:1px dashed #e6e9ef;padding:8px;border-radius:6px}
+  .subject-row{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:6px 2px}
+  .muted{color:var(--muted);font-size:13px}
+  .notice{padding:8px;border-radius:6px;background:#fff3cd;color:#856404;margin-top:10px}
+  @media (max-width:720px){
+    .row{flex-direction:column}
+    .small{width:100%}
+  }
+</style>
+</head>
+<body>
+
+<div class="card">
+  <h1>Stepwise Timetable Generator</h1>
+  <p class="lead">Follow the steps: define days & times → select break → add subjects & credits → generate timetable.</p>
+
+  <!-- STEP 1 -->
+  <div id="step1" class="wizard-step active">
+    <h3>Step 1 — Days & Times</h3>
+    <div class="row" style="margin-top:8px">
+      <div class="col">
+        <label>Number of days (1 - 7)</label>
+        <input id="daysCount" type="number" min="1" max="7" value="5" />
+      </div>
+      <div class="col">
+        <label>Time slots (comma separated)</label>
+        <input id="timeSlotsInput" type="text" value="8:00-9:00,9:00-10:00,10:00-10:15(BREAK),10:15-11:15,11:15-12:15,13:00-15:00" />
+        <div class="muted" style="margin-top:6px">If the string contains 'BREAK' (anywhere) the app will preselect it as break slot — you can change it in Step 2.</div>
+      </div>
+    </div>
+
+    <label style="margin-top:10px">Day names (editable). Default: Monday..Saturday</label>
+    <div id="dayNamesContainer" style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap"></div>
+
+    <div class="controls">
+      <div style="flex:1"></div>
+      <button id="toStep2">Next →</button>
+    </div>
+  </div>
+
+  <!-- STEP 2 -->
+  <div id="step2" class="wizard-step">
+    <h3>Step 2 — Select Break Slot</h3>
+    <p class="muted">Choose which timeslot is the short break (that column will show <strong>BREAK</strong> for every day).</p>
+    <div id="breakChoices" style="margin-top:8px"></div>
+
+    <div style="display:flex;justify-content:space-between;margin-top:12px">
+      <button class="ghost" id="backTo1">← Back</button>
+      <div>
+        <button class="ghost" id="editTimes">Edit times</button>
+        <button id="toStep3">Next →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- STEP 3 -->
+  <div id="step3" class="wizard-step">
+    <h3>Step 3 — Add Subjects (Name | Faculty | Credits | Classroom)</h3>
+
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+      <input id="subName" type="text" placeholder="Subject short name e.g. FAFL" />
+      <input id="subFaculty" type="text" placeholder="Faculty e.g. Prof. Smita K" />
+      <input id="subCredits" type="number" min="1" placeholder="Credits (lectures per week)" class="small" />
+      <input id="subRoom" type="text" placeholder="Classroom (optional)" class="small" />
+      <button id="addSub">Add Subject</button>
+    </div>
+
+    <div style="margin-top:12px">
+      <div class="subject-list" id="subjectList"></div>
+    </div>
+
+    <div style="display:flex;justify-content:space-between;margin-top:12px">
+      <button class="ghost" id="backTo2">← Back</button>
+      <div>
+        <button id="clearSubjects" class="danger">Clear All</button>
+        <button id="toStep4">Next →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- STEP 4 -->
+  <div id="step4" class="wizard-step">
+    <h3>Step 4 — Review & Generate</h3>
+    <div id="review" style="margin-top:8px"></div>
+
+    <div style="display:flex;justify-content:space-between;margin-top:12px">
+      <button class="ghost" id="backTo3">← Back</button>
+      <div>
+        <button id="generate">Generate Timetable</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- RESULT -->
+  <div id="result" class="wizard-step">
+    <h3>Generated Timetable</h3>
+    <div id="timetableWrap" style="margin-top:8px;overflow:auto"></div>
+
+    <div style="display:flex;justify-content:space-between;margin-top:12px">
+      <button class="ghost" id="startOver">Start Over</button>
+      <div>
+        <button id="downloadJSON">Download JSON</button>
+        <button id="printBtn" class="ghost">Print</button>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  // ---------- State ----------
+  const state = {
+    daysCount: 5,
+    dayNames: ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"],
+    timeSlots: [], 
+    breakIndex: null, 
+    subjects: [] 
+  };
+
+  // ---------- Helpers ----------
+  function $(id){return document.getElementById(id)}
+  function uid(prefix='id'){ return prefix + Math.random().toString(36).slice(2,9) }
+
+  // ---------- Step 1 logic ----------
+  function renderDayNameInputs(){
+    const container = $('dayNamesContainer');
+    container.innerHTML = '';
+    for(let i=0;i<state.daysCount;i++){
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.value = state.dayNames[i] || `Day ${i+1}`;
+      input.style.width = '150px';
+      input.oninput = ()=> state.dayNames[i] = input.value;
+      container.appendChild(input);
+    }
+  }
+
+  function parseTimeslotsFromInput(){
+    const raw = $('timeSlotsInput').value.trim();
+    if(!raw) return [];
+    return raw.split(',').map(s=>s.trim()).filter(Boolean);
+  }
+
+  // ---------- Step navigation ----------
+  function showStep(id){
+    document.querySelectorAll('.wizard-step').forEach(el=>el.classList.remove('active'));
+    $(id).classList.add('active');
+  }
+
+  // ---------- Step 2 ----------
+  function renderBreakChoices(){
+    const wrap = $('breakChoices');
+    wrap.innerHTML = '';
+    state.timeSlots.forEach((slot,i)=>{
+      const btn = document.createElement('button');
+      btn.className = i===state.breakIndex ? '' : 'ghost';
+      btn.textContent = `${i+1}. ${slot}`;
+      btn.style.margin = '6px';
+      btn.onclick = ()=> {
+        state.breakIndex = i;
+        renderBreakChoices();
+      };
+      if(i===state.breakIndex) btn.style.background = '#dfeffc', btn.style.color = '#0b60a6';
+      wrap.appendChild(btn);
+    });
+    if(state.breakIndex===null && state.timeSlots.length) {
+      const auto = state.timeSlots.findIndex(s=>/break/i.test(s));
+      if(auto>=0) state.breakIndex = auto;
+    }
+  }
+
+  // ---------- Step 3 ----------
+  function renderSubjectList(){
+    const wrap = $('subjectList');
+    wrap.innerHTML = '';
+    if(state.subjects.length===0){ wrap.innerHTML = '<div class="muted">No subjects added</div>'; return; }
+    state.subjects.forEach(sub=>{
+      const row = document.createElement('div');
+      row.className = 'subject-row';
+      row.innerHTML = `<div>
+          <div class="subject-name">${escapeHtml(sub.name)} <span class="badge">${sub.credits}c</span></div>
+          <div class="faculty">${escapeHtml(sub.faculty)} ${sub.room? ('· '+escapeHtml(sub.room)) : ''}</div>
+        </div>
+        <div>
+          <button class="ghost" onclick="editSubject('${sub.id}')">Edit</button>
+          <button class="danger" onclick="deleteSubject('${sub.id}')">Delete</button>
+        </div>`;
+      wrap.appendChild(row);
+    });
+  }
+
+  function addSubject(){
+    const name = $('subName').value.trim();
+    const faculty = $('subFaculty').value.trim();
+    const credits = parseInt($('subCredits').value);
+    const room = $('subRoom').value.trim();
+    if(!name || !faculty || !credits || credits <= 0) {
+      alert('Please provide subject name, faculty and a credits number >= 1.');
+      return;
+    }
+    state.subjects.push({ id: uid('s_'), name, faculty, credits, room });
+    $('subName').value=''; $('subFaculty').value=''; $('subCredits').value=''; $('subRoom').value='';
+    renderSubjectList();
+  }
+
+  function editSubject(id){
+    const s = state.subjects.find(x=>x.id===id);
+    if(!s) return;
+    const newName = prompt('Subject short name:', s.name);
+    if(newName===null) return;
+    const newFaculty = prompt('Faculty:', s.faculty); if(newFaculty===null) return;
+    const newCredits = prompt('Credits (lectures per week):', s.credits); if(newCredits===null) return;
+    const newRoom = prompt('Classroom (optional):', s.room||''); if(newRoom===null) return;
+    s.name = newName.trim() || s.name;
+    s.faculty = newFaculty.trim() || s.faculty;
+    s.credits = parseInt(newCredits) || s.credits;
+    s.room = newRoom.trim();
+    renderSubjectList();
+  }
+
+  function deleteSubject(id){
+    if(!confirm('Delete this subject?')) return;
+    state.subjects = state.subjects.filter(s=>s.id!==id);
+    renderSubjectList();
+  }
+
+  // ---------- Step 4 ----------
+  function renderReview(){
+    const div = $('review');
+    const totalCredits = state.subjects.reduce((a,b)=>a+b.credits,0);
+    const slotsPerDay = state.timeSlots.length;
+    const availablePerDay = slotsPerDay - (state.breakIndex===null?0:1);
+    const totalAvailable = availablePerDay * state.daysCount;
+    let html = `<div><strong>Days:</strong> ${state.daysCount} — ${escapeHtml(state.dayNames.slice(0, state.daysCount).join(', '))}</div>`;
+    html += `<div><strong>Time slots:</strong> ${state.timeSlots.join(' | ')}</div>`;
+    html += `<div><strong>Break slot:</strong> ${state.breakIndex===null? 'Not set' : (state.breakIndex+1)+'. '+state.timeSlots[state.breakIndex]}</div>`;
+    html += `<div style="margin-top:8px"><strong>Subjects:</strong></div>`;
+    html += `<table><thead><tr><th>Name</th><th>Faculty</th><th>Credits</th><th>Room</th></tr></thead><tbody>`;
+    state.subjects.forEach(s => html += `<tr><td>${escapeHtml(s.name)}</td><td>${escapeHtml(s.faculty)}</td><td>${s.credits}</td><td>${escapeHtml(s.room||'-')}</td></tr>`);
+    html += `</tbody></table>`;
+    html += `<div style="margin-top:8px"><strong>Total required lectures (sum credits):</strong> ${totalCredits}</div>`;
+    html += `<div><strong>Total available slots:</strong> ${totalAvailable} (${availablePerDay} per day × ${state.daysCount} days)</div>`;
+    if(totalCredits > totalAvailable){
+      html += `<div class="notice">Warning: required lectures (${totalCredits}) exceed available slots (${totalAvailable}). Please reduce credits or add days/slots.</div>`;
+    }
+    div.innerHTML = html;
+  }
+
+  // ---------- Generate timetable ----------
+  function generateTimetable(){
+    if(state.timeSlots.length === 0){ alert('No time slots set.'); return; }
+    if(state.breakIndex === null){ alert('Please select a break slot in Step 2.'); return; }
+    if(state.subjects.length === 0){ alert('Please add at least one subject.'); return; }
+
+    const slotsPerDay = state.timeSlots.length;
+    const availablePerDay = slotsPerDay - 1;
+    const totalSlots = availablePerDay * state.daysCount;
+    const totalRequired = state.subjects.reduce((a,b)=>a+b.credits,0);
+
+    if(totalRequired > totalSlots){
+      if(!confirm(`Total required lectures (${totalRequired}) exceed available slots (${totalSlots}). Continue and only first ${totalSlots} lectures will be scheduled?`)){
+        return;
+      }
+    }
+
+    const slotPositions = [];
+    for(let d=0; d<state.daysCount; d++){
+      for(let s=0; s<slotsPerDay; s++){
+        if(s === state.breakIndex) continue;
+        slotPositions.push({day:d, slot:s});
+      }
+    }
+
+    const subs = state.subjects.map(s => ({...s}));
+    const maxCredit = Math.max(...subs.map(s=>s.credits));
+    const scheduleOrder = [];
+    for(let r=0;r<maxCredit;r++){
+      for(let si=0;si<subs.length;si++){
+        if(subs[si].credits > r) scheduleOrder.push(subs[si]);
+      }
+    }
+
+    const assignList = scheduleOrder.slice(0, slotPositions.length);
+    const assignments = [];
+    for(let i=0;i<slotPositions.length;i++){
+      assignments.push({ pos: slotPositions[i], subject: assignList[i] || null });
+    }
+
+    function avoidDuplicatesPerDay(){
+      const byDay = Array.from({length: state.daysCount}, ()=>[]);
+      assignments.forEach((a,idx)=> byDay[a.pos.day].push(idx));
+      for(let d=0; d<byDay.length; d++){
+        const seen = {};
+        for(const idx of byDay[d]){
+          const subj = assignments[idx].subject;
+          if(!subj) continue;
+          if(seen[subj.name]){
+            let swapped=false;
+            for(let j=0;j<assignments.length;j++){
+              if(assignments[j].pos.day === d) continue;
+              const otherSub = assignments[j].subject;
+              if(!otherSub) continue;
+              const dayASet = new Set(byDay[d].map(i=> assignments[i].subject ? assignments[i].subject.name : null));
+              const dayBSet = new Set(byDay[assignments[j].pos.day].map(i=> assignments[i].subject ? assignments[i].subject.name : null));
+              dayASet.delete(subj.name); dayASet.add(otherSub.name);
+              dayBSet.delete(otherSub.name); dayBSet.add(subj.name);
+              if(dayASet.size === byDay[d].length && dayBSet.size === byDay[assignments[j].pos.day].length){
+                const tmp = assignments[idx].subject;
+                assignments[idx].subject = assignments[j].subject;
+                assignments[j].subject = tmp;
+                swapped = true;
+                break;
+              }
+            }
+            if(!swapped){}
+          } else {
+            seen[subj.name] = true;
+          }
+        }
+      }
+    }
+    avoidDuplicatesPerDay();
+
+    const grid = Array.from({length: state.daysCount}, ()=> Array(state.timeSlots.length).fill(null));
+        for(let d=0; d<state.daysCount; d++){
+      for(let s=0; s<state.timeSlots.length; s++){
+        if(s === state.breakIndex){
+          grid[d][s] = {break:true};
+        }
+      }
+    }
+    assignments.forEach(a=>{
+      if(a.subject){
+        grid[a.pos.day][a.pos.slot] = {subject:a.subject};
+      }
+    });
+
+    // ---- Render timetable table ----
+    let html = '<table><thead><tr><th>Day</th>';
+    state.timeSlots.forEach((slot, i)=>{
+      html += `<th>${escapeHtml(slot)}</th>`;
+    });
+    html += '</tr></thead><tbody>';
+    for(let d=0; d<state.daysCount; d++){
+      html += `<tr><th>${escapeHtml(state.dayNames[d] || ('Day '+(d+1)))}</th>`;
+      for(let s=0; s<state.timeSlots.length; s++){
+        const cell = grid[d][s];
+        if(!cell){ html += '<td></td>'; continue; }
+        if(cell.break){
+          html += '<td class="break">BREAK</td>';
+        } else if(cell.subject){
+          html += `<td>
+              <div class="subject-name">${escapeHtml(cell.subject.name)}</div>
+              <div class="faculty">${escapeHtml(cell.subject.faculty)}${cell.subject.room? ' · '+escapeHtml(cell.subject.room):''}</div>
+            </td>`;
+        } else {
+          html += '<td></td>';
+        }
+      }
+      html += '</tr>';
+    }
+    html += '</tbody></table>';
+    $('timetableWrap').innerHTML = html;
+    showStep('result');
+  }
+
+  // ---------- Utility ----------
+  function escapeHtml(str){
+    return str.replace(/[&<>"]/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+  }
+
+  // ---------- Events ----------
+  $('toStep2').onclick = ()=>{
+    state.daysCount = parseInt($('daysCount').value)||5;
+    state.timeSlots = parseTimeslotsFromInput();
+    renderDayNameInputs();
+    renderBreakChoices();
+    showStep('step2');
+  };
+  $('backTo1').onclick = ()=> showStep('step1');
+  $('editTimes').onclick = ()=> showStep('step1');
+  $('toStep3').onclick = ()=>{ renderSubjectList(); showStep('step3'); };
+  $('backTo2').onclick = ()=> showStep('step2');
+  $('addSub').onclick = addSubject;
+  $('clearSubjects').onclick = ()=>{ if(confirm('Clear all subjects?')){ state.subjects=[]; renderSubjectList(); } };
+  $('toStep4').onclick = ()=>{ renderReview(); showStep('step4'); };
+  $('backTo3').onclick = ()=> showStep('step3');
+  $('generate').onclick = generateTimetable;
+  $('startOver').onclick = ()=>{ location.reload(); };
+  $('downloadJSON').onclick = ()=>{
+    const blob = new Blob([JSON.stringify(state,null,2)], {type:'application/json'});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'timetable.json';
+    a.click();
+  };
+  $('printBtn').onclick = ()=> window.print();
+
+  // initial render day inputs
+  renderDayNameInputs();
+</script>
+</body>
+</html>
+

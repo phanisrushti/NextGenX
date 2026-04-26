@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Advanced Multi-Timetable Generator (Diagonal + No Clash)</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet" />
+
+<!-- jsPDF + html2canvas -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+<style>
+  body {
+    font-family: 'Poppins', sans-serif;
+    background: #f4f7fb;
+    margin: 0;
+    padding: 20px;
+  }
+  h1 {
+    text-align: center;
+    color: #333;
+  }
+  .form-section {
+    background: #fff;
+    padding: 20px;
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    margin: 20px auto;
+    max-width: 900px;
+  }
+  label {
+    display: inline-block;
+    width: 160px;
+    font-weight: 600;
+  }
+  input {
+    margin: 5px 0 10px;
+    padding: 6px;
+    width: 200px;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+  }
+  button {
+    background: #0078d7;
+    color: #fff;
+    border: none;
+    padding: 8px 16px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-weight: 600;
+    margin-right: 10px;
+  }
+  button:hover {
+    background: #005fa3;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    background: #fff;
+    margin-top: 25px;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+  }
+  th, td {
+    border: 1px solid #ccc;
+    padding: 10px;
+    text-align: center;
+  }
+  th {
+    background: #0078d7;
+    color: #fff;
+  }
+  td.break {
+    background: #ffefc0;
+    font-weight: bold;
+  }
+  td div.subject-name {
+    font-weight: 600;
+  }
+  td div.faculty {
+    font-size: 13px;
+    color: #444;
+  }
+  .timetable-block {
+    margin-top: 40px;
+    background: #fff;
+    padding: 15px;
+    border-radius: 10px;
+  }
+  .download-btn {
+    background: #28a745;
+    margin-top: 15px;
+  }
+  .download-btn:hover {
+    background: #1e7e34;
+  }
+</style>
+</head>
+
+<body>
+  <h1>Stepwise Diagonal Timetable Generator (No Faculty Clash)</h1>
+
+  <div class="form-section">
+    <div>
+      <label>No. of Days:</label>
+      <input type="number" id="daysCount" value="5" min="1" max="7" />
+    </div>
+    <div>
+      <label>Time Slots (comma separated):</label>
+      <input type="text" id="timeSlots" value="9-10,10-11,11-12,12-1,1-2,2-3,3-4" />
+    </div>
+    <div>
+      <label>Break Slot Index (0-based):</label>
+      <input type="number" id="breakIndex" value="4" />
+    </div>
+
+    <hr>
+
+    <h3>Subjects</h3>
+    <div id="subjectsWrap"></div>
+
+    <button onclick="addSubject()">➕ Add Subject</button>
+    <button onclick="generateNewTimetable()">🧾 Generate Timetable</button>
+    <button onclick="generateAnotherTimetable()">🔄 Generate Another</button>
+  </div>
+
+  <div id="timetableContainer"></div>
+
+  <script>
+    const state = {
+      subjects: [],
+      allFacultyBusy: [] // stores faculty allocations across ALL timetables
+    };
+
+    function addSubject() {
+      const wrap = document.getElementById('subjectsWrap');
+      const idx = state.subjects.length;
+
+      const div = document.createElement('div');
+      div.innerHTML = `
+        <label>Subject ${idx + 1}:</label>
+        <input placeholder="Name" id="subj${idx}_name" />
+        <input type="number" placeholder="Credits" id="subj${idx}_credits" min="1" max="6" />
+        <input placeholder="Faculty" id="subj${idx}_faculty" />
+        <input placeholder="Room" id="subj${idx}_room" />
+      `;
+      wrap.appendChild(div);
+      state.subjects.push({});
+    }
+
+    function collectState() {
+      const daysCount = parseInt(document.getElementById('daysCount').value);
+      const timeSlots = document.getElementById('timeSlots').value.split(',').map(s => s.trim());
+      const breakIndex = parseInt(document.getElementById('breakIndex').value);
+
+      const subjects = [];
+      const wrap = document.getElementById('subjectsWrap').children;
+      for (let i = 0; i < wrap.length; i++) {
+        const name = document.getElementById(`subj${i}_name`).value.trim();
+        const credits = parseInt(document.getElementById(`subj${i}_credits`).value);
+        const faculty = document.getElementById(`subj${i}_faculty`).value.trim();
+        const room = document.getElementById(`subj${i}_room`).value.trim();
+        if (name && credits > 0 && faculty)
+          subjects.push({ name, credits, faculty, room });
+      }
+
+      return { daysCount, timeSlots, breakIndex, subjects };
+    }
+
+    function generateNewTimetable() {
+      state.allFacultyBusy = []; // clear old global busy info
+      _generateTimetable();
+    }
+
+    function generateAnotherTimetable() {
+      _generateTimetable(); // use same inputs, generate new without clearing previous allocations
+    }
+
+    function _generateTimetable() {
+      const { daysCount, timeSlots, breakIndex, subjects } = collectState();
+      const days = daysCount;
+      const slots = timeSlots.length;
+      const table = Array.from({ length: days }, () => Array(slots).fill(null));
+
+      const localFacultyBusy = Array.from({ length: days }, () => new Set());
+      const globalFacultyBusy = state.allFacultyBusy;
+
+      // Randomize diagonal start slightly for new combinations
+      let diagonalStart = Math.floor(Math.random() * days);
+
+      for (const subj of subjects) {
+        let placed = 0;
+        let d = diagonalStart;
+        let t = 0;
+
+        while (placed < subj.credits) {
+          if (t === breakIndex) t++;
+          if (t >= slots) { t = 0; d = (d + 1) % days; continue; }
+
+          const day = d % days;
+          const time = t % slots;
+
+          const globalBusy = globalFacultyBusy.find(
+            entry => entry.day === day && entry.time === time && entry.faculty === subj.faculty
+          );
+
+          if (
+            table[day][time] === null &&
+            !localFacultyBusy[day].has(subj.faculty) &&
+            !globalBusy
+          ) {
+            table[day][time] = subj;
+            localFacultyBusy[day].add(subj.faculty);
+            globalFacultyBusy.push({ day, time, faculty: subj.faculty });
+            placed++;
+            d = (d + 1) % days;
+            t = (t + 1) % slots;
+          } else {
+            t++;
+            if (t >= slots) {
+              t = 0;
+              d = (d + 1) % days;
+            }
+          }
+        }
+        diagonalStart = (diagonalStart + 1) % days;
+      }
+
+      renderTimetable(table, timeSlots, breakIndex);
+    }
+
+    function renderTimetable(table, timeSlots, breakIndex) {
+      const timetableContainer = document.getElementById('timetableContainer');
+      const block = document.createElement('div');
+      block.className = 'timetable-block';
+
+      let html = `<h2>Generated Timetable ${timetableContainer.children.length + 1}</h2>`;
+      html += '<table><thead><tr><th>Day</th>';
+      timeSlots.forEach(s => html += `<th>${s}</th>`);
+      html += '</tr></thead><tbody>';
+
+      const dayNames = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
+      for (let d = 0; d < table.length; d++) {
+        html += `<tr><th>${dayNames[d]}</th>`;
+        for (let t = 0; t < table[0].length; t++) {
+          if (t === breakIndex) {
+            html += '<td class="break">BREAK</td>';
+          } else {
+            const cell = table[d][t];
+            if (cell)
+              html += `<td><div class="subject-name">${cell.name}</div>
+                <div class="faculty">${cell.faculty}${cell.room ? ' · ' + cell.room : ''}</div></td>`;
+            else html += '<td></td>';
+          }
+        }
+        html += '</tr>';
+      }
+      html += '</tbody></table>';
+      html += `<button class="download-btn" onclick="downloadPDF(this)">⬇ Download PDF</button>`;
+      block.innerHTML = html;
+
+      timetableContainer.appendChild(block);
+    }
+
+    async function downloadPDF(button) {
+      const timetableBlock = button.parentElement;
+      const { jsPDF } = window.jspdf;
+      const pdf = new jsPDF('l', 'pt', 'a4');
+
+      await html2canvas(timetableBlock, { scale: 2 }).then(canvas => {
+        const imgData = canvas.toDataURL('image/png');
+        const imgWidth = 800;
+        const imgHeight = canvas.height * imgWidth / canvas.width;
+        pdf.addImage(imgData, 'PNG', 20, 20, imgWidth, imgHeight);
+      });
+
+      pdf.save('Timetable.pdf');
+    }
+  </script>
+</body>
+</html>

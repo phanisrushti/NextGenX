@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Stepwise Diagonal Timetable Generator</title>
+
+<!-- Google Font -->
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet" />
+
+<style>
+  body {
+    font-family: 'Poppins', sans-serif;
+    background: #f4f7fb;
+    margin: 0;
+    padding: 20px;
+  }
+  h1 {
+    text-align: center;
+    color: #333;
+  }
+  .form-section {
+    background: #fff;
+    padding: 20px;
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    margin: 20px auto;
+    max-width: 900px;
+  }
+  label {
+    display: inline-block;
+    width: 160px;
+    font-weight: 600;
+  }
+  input, select {
+    margin: 5px 0 10px;
+    padding: 6px;
+    width: 200px;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+  }
+  button {
+    background: #0078d7;
+    color: #fff;
+    border: none;
+    padding: 8px 16px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-weight: 600;
+  }
+  button:hover {
+    background: #005fa3;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    background: #fff;
+    margin-top: 25px;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+  }
+  th, td {
+    border: 1px solid #ccc;
+    padding: 10px;
+    text-align: center;
+  }
+  th {
+    background: #0078d7;
+    color: #fff;
+  }
+  td.break {
+    background: #ffefc0;
+    font-weight: bold;
+  }
+  td div.subject-name {
+    font-weight: 600;
+  }
+  td div.faculty {
+    font-size: 13px;
+    color: #444;
+  }
+</style>
+</head>
+
+<body>
+  <h1>Stepwise Diagonal Timetable Generator</h1>
+
+  <div class="form-section">
+    <div>
+      <label>No. of Days:</label>
+      <input type="number" id="daysCount" value="5" min="1" max="7" />
+    </div>
+    <div>
+      <label>Time Slots (comma separated):</label>
+      <input type="text" id="timeSlots" value="9-10,10-11,11-12,12-1,1-2,2-3,3-4" />
+    </div>
+    <div>
+      <label>Break Slot Index (0-based):</label>
+      <input type="number" id="breakIndex" value="4" />
+    </div>
+
+    <hr>
+
+    <h3>Subjects</h3>
+    <div id="subjectsWrap"></div>
+
+    <button onclick="addSubject()">➕ Add Subject</button>
+    <button onclick="generateDiagonalTimetable()">🧾 Generate Timetable</button>
+  </div>
+
+  <div id="timetableWrap"></div>
+
+  <script>
+    const state = {
+      subjects: []
+    };
+
+    function addSubject() {
+      const wrap = document.getElementById('subjectsWrap');
+      const idx = state.subjects.length;
+
+      const div = document.createElement('div');
+      div.innerHTML = `
+        <label>Subject ${idx + 1}:</label>
+        <input placeholder="Name" id="subj${idx}_name" />
+        <input type="number" placeholder="Credits" id="subj${idx}_credits" min="1" max="6" />
+        <input placeholder="Faculty" id="subj${idx}_faculty" />
+        <input placeholder="Room" id="subj${idx}_room" />
+      `;
+      wrap.appendChild(div);
+      state.subjects.push({});
+    }
+
+    function collectState() {
+      const daysCount = parseInt(document.getElementById('daysCount').value);
+      const timeSlots = document.getElementById('timeSlots').value.split(',').map(s => s.trim());
+      const breakIndex = parseInt(document.getElementById('breakIndex').value);
+
+      const subjects = [];
+      const wrap = document.getElementById('subjectsWrap').children;
+      for (let i = 0; i < wrap.length; i++) {
+        const name = document.getElementById(`subj${i}_name`).value.trim();
+        const credits = parseInt(document.getElementById(`subj${i}_credits`).value);
+        const faculty = document.getElementById(`subj${i}_faculty`).value.trim();
+        const room = document.getElementById(`subj${i}_room`).value.trim();
+        if (name && credits > 0 && faculty)
+          subjects.push({ name, credits, faculty, room });
+      }
+
+      return { daysCount, timeSlots, breakIndex, subjects };
+    }
+
+    function generateDiagonalTimetable() {
+      const { daysCount, timeSlots, breakIndex, subjects } = collectState();
+
+      const days = daysCount;
+      const slots = timeSlots.length;
+      const table = Array.from({ length: days }, () => Array(slots).fill(null));
+      const facultyBusy = Array.from({ length: slots }, () => new Set());
+
+      let diagonalStart = 0;
+
+      for (const subj of subjects) {
+        let placed = 0;
+        let d = diagonalStart;
+        let t = 0;
+
+        while (placed < subj.credits) {
+          if (t === breakIndex) t++;
+          if (t >= slots) { t = 0; d = (d + 1) % days; continue; }
+
+          const day = d % days;
+          const time = t % slots;
+
+          if (table[day][time] === null && !facultyBusy[time].has(subj.faculty)) {
+            table[day][time] = subj;
+            facultyBusy[time].add(subj.faculty);
+            placed++;
+            d = (d + 1) % days;
+            t = (t + 1) % slots;
+          } else {
+            t = (t + 1) % slots;
+            if (t === 0) d = (d + 1) % days;
+          }
+        }
+        diagonalStart++;
+      }
+
+      // Render
+      let html = '<table><thead><tr><th>Day</th>';
+      timeSlots.forEach(s => html += `<th>${s}</th>`);
+      html += '</tr></thead><tbody>';
+
+      const dayNames = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
+      for (let d = 0; d < days; d++) {
+        html += `<tr><th>${dayNames[d] || 'Day' + (d+1)}</th>`;
+        for (let t = 0; t < slots; t++) {
+          if (t === breakIndex) {
+            html += '<td class="break">BREAK</td>';
+          } else {
+            const cell = table[d][t];
+            if (cell)
+              html += `<td><div class="subject-name">${cell.name}</div>
+                <div class="faculty">${cell.faculty}${cell.room ? ' · ' + cell.room : ''}</div></td>`;
+            else html += '<td></td>';
+          }
+        }
+        html += '</tr>';
+      }
+      html += '</tbody></table>';
+      document.getElementById('timetableWrap').innerHTML = html;
+    }
+  </script>
+</body>
+</html>

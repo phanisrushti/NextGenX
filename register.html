@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Register | NextGenX</title>
+
+  <!-- Poppins Font -->
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet"/>
+  
+  <!-- AOS -->
+  <link href="https://unpkg.com/aos@2.3.1/dist/aos.css" rel="stylesheet"/>
+  
+  <!-- Lottie -->
+  <script src="https://unpkg.com/lottie-web@5.7.4/build/player/lottie.min.js"></script>
+
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Poppins', sans-serif;
+      background: #eaf1fb;
+      color: #333;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      overflow: hidden;
+    }
+
+    .register-container {
+      display: flex;
+      max-width: 1000px;
+      width: 90%;
+      background: #fff;
+      border-radius: 15px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+      overflow: hidden;
+      animation: fadeIn 1s ease-out forwards;
+      opacity: 0;
+    }
+
+    @keyframes fadeIn { to { opacity: 1; } }
+
+    /* Left side - animation */
+    .animation-side {
+      flex: 1;
+      background: #0061ff;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 30px;
+    }
+
+    #lottie-register {
+      width: 100%;
+      height: 400px;
+    }
+
+    /* Right side - form */
+    .form-side {
+      flex: 1;
+      padding: 50px 40px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+
+    .form-side h2 {
+      font-size: 28px;
+      color: #0061ff;
+      margin-bottom: 25px;
+      text-align: center;
+      font-weight: 600;
+    }
+
+    .input-group {
+      position: relative;
+      margin-bottom: 25px;
+    }
+    .input-group input {
+      width: 100%;
+      padding: 14px 12px;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+      font-size: 15px;
+      outline: none;
+      background: transparent;
+    }
+    .input-group input:focus { border-color: #0061ff; }
+    .input-group label {
+      position: absolute; top: 14px; left: 12px;
+      font-size: 14px; color: #777;
+      background: #fff;
+      padding: 0 5px;
+      transition: 0.2s;
+      pointer-events: none;
+    }
+    .input-group input:focus + label,
+    .input-group input:not(:placeholder-shown) + label {
+      top: -8px; left: 10px;
+      font-size: 12px; color: #0061ff;
+    }
+
+    button {
+      width: 100%;
+      padding: 14px;
+      border: none;
+      border-radius: 6px;
+      background: #0061ff;
+      color: #fff;
+      font-size: 16px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.3s;
+    }
+    button:hover { background: #004ecc; }
+
+    .footer-text {
+      text-align: center;
+      margin-top: 20px;
+      font-size: 14px;
+      color: #555;
+    }
+    .footer-text a {
+      color: #0061ff;
+      text-decoration: none;
+      font-weight: 500;
+    }
+
+    /* Responsive */
+    @media (max-width: 850px) {
+      .register-container {
+        flex-direction: column;
+      }
+      .animation-side {
+        order: -1;
+        padding: 20px;
+      }
+      #lottie-register { height: 250px; }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="register-container" data-aos="zoom-in">
+    <!-- Animation Side -->
+    <div class="animation-side">
+      <div id="lottie-register"></div>
+    </div>
+
+    <!-- Form Side -->
+    <div class="form-side">
+      <h2>Create Your Account</h2>
+      <form>
+        <div class="input-group">
+          <input type="text" id="regName" placeholder=" " required />
+          <label for="regName">Full Name</label>
+        </div>
+        <div class="input-group">
+          <input type="email" id="regEmail" placeholder=" " required />
+          <label for="regEmail">Email</label>
+        </div>
+        <div class="input-group">
+          <input type="password" id="regPassword" placeholder=" " required />
+          <label for="regPassword">Password</label>
+        </div>
+        <button type="submit">Register</button>
+      </form>
+      <p class="footer-text">Already have an account? <a href="login.html">Login</a></p>
+    </div>
+  </div>
+
+  <!-- AOS -->
+  <script src="https://unpkg.com/aos@2.3.1/dist/aos.js"></script>
+  <script>AOS.init({ once: true, duration: 1000 });</script>
+
+  <!-- Lottie Animation -->
+  <script>
+    lottie.loadAnimation({
+      container: document.getElementById('lottie-register'),
+      renderer: 'svg',
+      loop: true,
+      autoplay: true,
+      path: 'https://assets1.lottiefiles.com/packages/lf20_jcikwtux.json' // fun modern register animation
+    });
+  </script>
+
+</body>
+</html>
