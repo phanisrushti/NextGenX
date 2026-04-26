@@ -1,0 +1,2 @@
+# NextGenX
+Automated Timetable Generator
